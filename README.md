@@ -121,11 +121,11 @@ The task data is no longer a pinned task file. It is built from hourly BTC/USDT 
 
 ## Prediction phase
 
-During an epoch the ranking switches from training to prediction. Only an accepted solution with at most `threshold` errors in its frame **answers** (a walk ends that low only at its `shiftLimit`), and an identity **qualifies** with its first one. The epoch switches when the first computor has qualified. From then on the network of a qualified identity answers every coming hour with "up" or "down", the node counts the hours it got right, and once it has 50 correct hours the identity is ranked by its accuracy (correct hours / counted hours). The rules are in core `doc/ant_colony_mining.md`, section 2.4a. What matters for a miner:
+During an epoch the ranking switches from training to prediction. Only an accepted solution with at most `threshold` errors in its frame **answers**, and an identity **qualifies** with its first one. The threshold is 8760, the whole frame, so every accepted solution answers. The epoch switches when the first computor has qualified. From then on the network of a qualified identity answers every coming hour with "up" or "down", the node counts the hours it got right, and once it has 50 correct hours the identity is ranked by its accuracy (correct hours / counted hours). The rules are in core `doc/ant_colony_mining.md`, section 2.4a. What matters for a miner:
 
 - **Answers** - a network's answer for hour `baseHour + 1 + k` is its output at emit `8760 + k`: `0` = down, `1` = up, `2` = none. A network has no inputs, so its answers are fixed when it is created. `collectOutputs()` in `src/score_bpp9000.h` computes them.
-- **Which network answers** - before the switch the identity's best solution within the threshold, after the switch its last accepted one, also a weaker one. A solution above the threshold changes no answer.
-- **Deadline** - a solution answers an hour only if it is executed at least `deadlineSeconds` before that hour; a later one answers from the next hour on.
+- **Which network answers** - before the switch the identity's best solution, after the switch its last accepted one, also a weaker one.
+- **Deadline** - a solution answers an hour only if it is executed more than `deadlineSeconds` (3600 s) before that hour: hour 11:00 at 09:59:59.999 at the latest, 10:00:00.000 is too late. A later one answers from the next hour on.
 - **Counting** - an hour is counted when its price is stored. An hour without a price is counted for nobody.
 
 Two requests, neither signed (layouts in `src/ant/ant_colony_message.h`):
@@ -146,7 +146,7 @@ Two requests, neither signed (layouts in `src/ant/ant_colony_message.h`):
   ```
 - It reads both requests with every resolve cycle and prints the phase and the state of its identity:
   ```
-  | prediction: training, 0 computors qualified (threshold 3504, deadline 3060 s) | this ID: not qualified |
+  | prediction: training, 0 computors qualified (threshold 8760, deadline 3600 s) | this ID: not qualified |
   | prediction: ranking since tick 91688106, first counted hour 494123, state digest 5f1c22a0 | this ID: 7 correct of 12 counted hours (58.3%, from hour 494123), answering solution 91688342/17, next hour: up |
   ```
 - It checks the answers the node holds for its identity against the ones it computes from the same network. A solution replaces only the hours that were still open when it was executed, so the check counts the hours from the last difference on:
