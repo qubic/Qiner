@@ -102,7 +102,7 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 8
 
 # Algorithm 2026-08-14 (ant colony on bpp9000)
 
-Standalone bpp9000 mining (`Qiner`) searches from your identity's root network for any network that scores at or below the epoch threshold; every solution stands alone. **Ant-colony mining is tree search over the same scorer.** You take a *parent* network already in the tree - your identity's own root, or a node you placed earlier - inherit its network (start state, wiring, LUTs), mutate one of the three under your nonce, and score the result. A hit must strictly beat its parent's rating, and at shift 0 it must also clear the epoch threshold. On acceptance it becomes a new tree node that can be extended further, so the colony converges toward the network that reaches the furthest frame, breaking ties on the lowest error. A child inherits its parent's shift, so reach ratchets up the tree and never goes backwards.
+Standalone bpp9000 mining (`Qiner`) searches from your identity's root network for any network that scores at or below the epoch threshold; every solution stands alone. **Ant-colony mining is tree search over the same scorer.** You take a *parent* network already in the tree - your identity's own root, or a node you placed earlier - inherit its network (wiring, LUTs), rewire it under your nonce, and score the result. A hit must strictly beat its parent's rating, and at shift 0 it must also clear the epoch threshold. On acceptance it becomes a new tree node that can be extended further, so the colony converges toward the network that reaches the furthest frame, breaking ties on the lowest error. A child inherits its parent's shift, so reach ratchets up the tree and never goes backwards.
 
 Trees are **per-identity**: a forest, one tree per mining identity, and you only ever extend your own nodes. `AntMiner.cpp` is the reference implementation; the Standalone `Qiner` is unchanged and still available.
 
@@ -214,7 +214,7 @@ What `AntMiner` does each round:
 8. **Resolve** - every ~10 s, read your own tree back (operator-signed `REQUEST_ANT_IDENTITY_TREE`), learn each submitted node's self-ref (a child can only extend a parent whose ref is known), and read tree growth. A listing entry carries no nonce, so a submission is matched on `(score, anchorTick, depth, parentRef)` and each entry is **claimed** as it binds - otherwise two of your own hits sharing that tuple would both take the same entry. A wrong pick among interchangeable entries is caught by the LUT self-check in step 9. A node still not on-chain after 3 resolve cycles warns of a likely **anchor-digest mismatch** - compare the printed `Anchor tick N digest=` with the node's F3 line.
 9. **ANN self-check** - every 60 s, fetch each resolved own node's stored ANN back once (operator-signed `REQUEST_ANT_PARENT_ANN`) and compare it with the local copy; a node is checked only once, so the cost is one fetch per accepted solution. On mismatch the node is excluded from parent selection - children mined from a wrong local ANN would score differently on-chain, wasting work and forfeiting deposits.
 
-**ANN layout note.** The node's ANN bytes are the full exchanged form - wiring, then the start state, then one LUT row per neuron at its absolute index (bpp9000 has no input neurons, so every neuron has a row). This miner stores the ANN the same way, so node ANN bytes compare and copy directly. Full byte map: core `doc/ant_colony_mining.md`, section 2.7(c).
+**ANN layout note.** The node's ANN bytes are the full exchanged form - wiring, then one LUT row per neuron at its absolute index (bpp9000 has no input neurons, so every neuron has a row). This miner stores the ANN the same way, so node ANN bytes compare and copy directly. Full byte map: core `doc/ant_colony_mining.md`, section 2.7(c).
 
 ## Canonical ant nonce
 
@@ -224,20 +224,20 @@ What `AntMiner` does each round:
 |---|---|---|
 | `nonce[0]` | algorithm select | `1` (bpp9000) |
 | `nonce[1]` bits 0-3 | `L` - changes per mutation step | `[1, 10]` (`MAX_CHANGES_PER_STEP`) |
-| `nonce[1]` bits 4-5 | mutation mode: 2 = wiring is the only canonical mode (bits 6-7 = 0) | `2` |
+| `nonce[1]` bits 4-5 | must be 2; rewiring is the only mutation (bits 6-7 = 0) | `2` |
 | `nonce[2]` | `K` - explore-phase length (anti-attractor) | any byte value (`<= NUMBER_OF_MUTATIONS`) |
 | `nonce[3..31]` | search-path seed | any |
 
-The Standalone `Qiner` uses the same `nonce[1]` layout but forces `K = 0`; the scorer no longer clamps, so both paths require `L`, the mode, and `K` already in range.
+The Standalone `Qiner` uses the same `nonce[1]` layout but forces `K = 0`; the scorer no longer clamps, so both paths require `L`, bits 4-5, and `K` already in range.
 
 ## Scorer API - two entry points, one walk
 
-Both entry points feed the same anti-attractor local search (`computeScoreFromCurrent(L, K, mode)`); they differ only in where the starting network and the mutation seeds come from.
+Both entry points feed the same anti-attractor local search (`computeScoreFromCurrent(L, K)`); they differ only in where the starting network and the mutation seeds come from.
 
 | Aspect | Standalone (`Qiner`) | Ant (`AntMiner`) |
 |---|---|---|
 | Entry | `computeScore(pubkey, nonce)` | `deriveRootANN` + `loadTaskTargets(targets, count)` + `computeScoreFromParent(parentANN, parentShift, pubkey, nonce, anchorDigest, shiftLimit)` |
-| Starting network | task wiring + start state/LUTs from `K12(pubkey)` - your root | the parent's network (root or a fetched node) |
+| Starting network | wiring + LUTs from `K12(pubkey)` - your root | the parent's network (root or a fetched node) |
 | Mutation seeds | `K12(pubkey \|\| nonce[3..31])` | `K12(pubkey \|\| nonce[3..31] \|\| anchorDigest)` - anchor-bound |
 | `K` (explore) | forced 0 | `nonce[2]` |
 | Pool | owned (`initialize` fills it) | shared read-only (`setPool`), one pool across all threads |
@@ -254,14 +254,14 @@ Both entry points feed the same anti-attractor local search (`computeScoreFromCu
 The miner takes one optional trailing CLI argument - `[Task file path]` - the path to the bpp9000 task file; it defaults to `task_bpp9000.bin`.
 
 ## Overview
-An autonomous recurrent ternary network. Given a task (a target output sequence), the network runs on its own from a fixed start state and emits an output sequence; mining searches for the network - its start state, wiring, or LUTs - that reproduces the target with the fewest errors. The score is that error count (lower is better). The task is loaded from a unified task file (defaults to `task_bpp9000.bin`).
+An autonomous recurrent ternary network. Given a task (a target output sequence), the network runs on its own with every neuron starting at UNKNOWN and emits an output sequence; mining searches for the wiring that reproduces the target with the fewest errors. The score is that error count (lower is better). The task is loaded from a unified task file (defaults to `task_bpp9000.bin`).
 
 ## Key concepts
 - Every value is a **trit** in `{0, 1, 2}`, where `2 = UNKNOWN`.
-- The network has `P` neurons; every neuron computes and owns a `27`-entry **LUT** (`3^3`). There are no input neurons.
-- A neuron's next value is `LUT[t0 + 3*t1 + 9*t2]`, indexed by its three neighbours' trits.
-- Wiring is explicit per neuron (`neighborIndices[n*K + k]`, any neuron in `[0, P)`). One **control neuron** self-clocks the emits: on each step where it is not UNKNOWN, the output neuron is graded against the next target value.
-- The network runs continuously from its start state (never reset). A solution is its start state, wiring, and LUTs; one mutation mode - declared in the nonce - changes one of the three.
+- The network has `P` neurons; every neuron computes and owns a `9`-entry **LUT** (`3^2`). There are no input neurons.
+- A neuron's next value is `LUT[t0 + 3*t1]`, indexed by its two neighbours' trits.
+- Wiring is explicit per neuron (`neighborIndices[n*K + k]`, any neuron in `[0, P)`). Neuron 0 is the **output neuron**: each step on which it is not UNKNOWN is an emit, graded against the next target value; on a step on which it is UNKNOWN the network steps again.
+- The network runs continuously from every neuron at UNKNOWN (never reset). A solution is its wiring and LUTs; a mutation rewires one link, the LUTs keep their root values.
 
 ## Random sources
 Where every part of the network comes from. `random2` never invents bytes - it reads them out of the pool, and the "derived from" value only selects the read positions.
@@ -269,20 +269,17 @@ Where every part of the network comes from. `random2` never invents bytes - it r
 | Source | Derived from | When |
 |---|---|---|
 | `random2` pool | epoch spectrum digest | epoch start |
-| Control + output indices | mining seed, shared by every miner | epoch start |
-| Root wiring + start state + LUTs (standalone) | `K12(publicKey)` | per public key |
-| Root wiring + start state + LUTs (ant root) | `K12(publicKey)` | per identity |
-| Mutation seeds | `K12(publicKey \|\| nonce[3..31])` (+ anchor for the ant path) | per nonce |
+| Root wiring + LUTs | `K12(publicKey)` | per identity |
+| Mutation seeds | `K12(publicKey \|\| nonce[3..31] \|\| anchor digest)` | per nonce |
 | Algorithm select | `nonce[0] == 1` -> bpp9000 | per nonce |
 | L (changes per step) | `nonce[1]` bits 0-3 | per nonce |
-| Mutation mode | `nonce[1]` bits 4-5 | per nonce |
 | K (anti-attractor length) | `nonce[2]` | per nonce |
 
-The random pool is built from the epoch spectrum digest, in Qiner it is seen as miningSeed; the public key decides the standalone root start state and LUTs, the public key and nonce decide *where each draw reads from it*. Control/output placement comes from the mining seed and is the same for every miner in the epoch. Wiring is derived per identity alongside the start state and LUTs, and is one of the three things a nonce may mutate.
+The random pool is built from the epoch spectrum digest, in Qiner it is seen as miningSeed; the public key decides the root wiring and LUTs, the public key and nonce decide *where each draw reads from it*. The root material is one `random2` draw: all LUT entries (`P * 9` bytes, each taken `% 3`), then the wiring (`P * K` 8-byte values, each taken `% P`). The wiring is the only thing a nonce mutates.
 
 ## Constants
 ```
-K = NUMBER_OF_NEIGHBORS        // 3, hardcoded (LUT index is base-3 over 3 trits)
+K = NUMBER_OF_NEIGHBORS        // 2, hardcoded (LUT index is base-3 over 2 trits)
 P = POPULATION_THRESHOLD       // total neurons, power of 2
 T = SEQUENCE_LENGTH            // target values in the task
 W = WINDOW_WIDTH               // graded frame width; one score() grades exactly W emits
@@ -316,7 +313,7 @@ clearsFloor(t)          (shift > 0) || (error <= t)    // the floor only bites a
 initialize(miningSeed, taskFile):
     generateRandom2Pool(miningSeed) -> pool
     loadTaskData(taskFile):
-        parse + hash-verify the topology block (control + output indices + neighbour wiring)
+        skip the topology block (see Task file)
         parse + hash-verify the data block; keep the output column as the target sequence
 
 // The miner tries random canonical nonces until one solves:
@@ -326,11 +323,10 @@ findSolution(publicKey, nonce):
 
 computeScore(publicKey, nonce):             // standalone: root from the pubkey, K = 0
     L    = nonce[1] bits 0-3                 // changes applied per step
-    mode = nonce[1] bits 4-5                 // 1 = start state, 2 = wiring, 3 = LUTs
-    deriveRootMaterial(publicKey)           // root wiring + start state + LUTs from the pool
+    deriveRootMaterial(publicKey)           // root wiring + LUTs from the pool
     deriveMutationSeeds(publicKey, nonce)   // the search path (nonce[0..2] excluded)
     shift = 0                               // standalone has no parent, so start at the first frame
-    return computeScoreFromCurrent(L, K = 0, mode)
+    return computeScoreFromCurrent(L, K = 0)
     // Ant path: computeScoreFromParent inherits the parent network AND its shift, and uses K = nonce[2].
 
 advanceShift():                             // slide the frame as far as this fixed network can hold
@@ -340,13 +336,13 @@ advanceShift():                             // slide the frame as far as this fi
         if shift == shiftCap:             return Rating{ frameError, shift }   // the cap
         shift++
 
-computeScoreFromCurrent(L, K, mode):        // K explore steps, then exploit; result is best-ever
+computeScoreFromCurrent(L, K):              // K explore steps, then exploit; result is best-ever
     cur  = advanceShift()
     best = cur; snapshotBest()
     for s in 0 .. S-1:
         save the current network and shift
         for i in 0 .. L-1:                              // apply L changes this step
-            mutate(mode, mutationSeed[s * MAX_L + i])   // one change of the declared mode
+            mutateWiring(mutationSeed[s * MAX_L + i])
         r = advanceShift()                              // a timed-out rollout is never accepted
 
         if s < K:                                       // anti-attractor: keep-if-not-better
@@ -362,27 +358,26 @@ computeScoreFromCurrent(L, K, mode):        // K explore steps, then exploit; re
     return best        // getBestANN() returns the network snapshotted alongside it
 
 score():                                    // autonomous rollout, self-clocked; lower is better
-    set every neuron to its start-state trit
+    set every neuron to UNKNOWN (2)
     failures = 0; counter = 0
     loop until counter == shift + W:        // emits shift + W, grades only [shift, shift + W)
         if ticks exceed maxTicks: return INFINITE_ERROR    // fails the whole network
-        step every neuron: next = LUT[t0 + 3*t1 + 9*t2] from its three neighbours
-        if the control neuron is not UNKNOWN:
-            if counter >= shift and output neuron != target[counter]: failures++
+        step every neuron: next = LUT[t0 + 3*t1] from its two neighbours
+        if neuron 0 is not UNKNOWN:
+            if counter >= shift and neuron 0 != target[counter]: failures++
             counter++
     return failures
 
-mutate(mode, seed):                         // one change of the declared mode
-    mode 1: flip one neuron's start-state trit
-    mode 2: rewire one link to a different neuron
-    mode 3: flip one LUT entry of one neuron
+mutateWiring(seed):                         // rewire one link to a different neuron
+    slot   = seed % (P * K)
+    target = (seed / (P * K)) % P, moved on by 1 (mod P) while it equals the current neighbour
 ```
 
 ## Task file
 Three parts: `[ header ][ topology block ][ data block ]`.
 
 - **Header** - dimensions plus a hash of each block; lets the miner confirm it loaded the intended task.
-- **Topology block** - present in the format but **not loaded** (`BPP9000_TASK_HAS_TOPOLOGY 0`): wiring is derived per identity and control/output come from the mining seed. It is skipped by the size its own header declares, so a task written at any population still loads, and its hash is not checked.
+- **Topology block** - present in the format but **not loaded** (`BPP9000_TASK_HAS_TOPOLOGY 0`): wiring is derived per identity. It is skipped by the size its own header declares, so a task written at any population still loads, and its hash is not checked.
 - **Data block** - the target sequence: the scorer keeps the output column of each row and grades the network's emits against it (the input column is ignored).
 
 Both blocks are KangarooTwelve-hashed against the header and rejected on mismatch. Byte-level layout is in `task_file.h`.

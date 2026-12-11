@@ -591,7 +591,6 @@ int main(int argc, char* argv[])
         generateRandom2Pool(ctxBefore.spectrumDigest, pool.data());
         miner = std::make_unique<AntMinerT>();
         miner->setPool(pool.data());
-        miner->deriveControlOutput(ctxBefore.spectrumDigest);
         miner->deriveRootANN(computorPublicKey, rootAnn);
     }
 
