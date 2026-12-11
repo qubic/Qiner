@@ -801,12 +801,10 @@ static std::mutex gResultsMutex;
 static std::atomic<unsigned long long> gIterations(0);
 
 // Worker: pure compute, never touches the network. Own engine, shared read-only pool.
-static void mineWorker(const unsigned char* pool, const unsigned char* computorPublicKey, const unsigned char* spectrumDigest)
+static void mineWorker(const unsigned char* pool, const unsigned char* computorPublicKey)
 {
     auto miner = std::make_unique<AntMinerT>();
     miner->setPool(pool);
-    // Global control/output neurons, derived from the epoch digest alone (same for every identity).
-    miner->deriveControlOutput(spectrumDigest);
 
     unsigned char pubkey[32];
     memcpy(pubkey, computorPublicKey, 32);
@@ -829,10 +827,10 @@ static void mineWorker(const unsigned char* pool, const unsigned char* computorP
         _rdrand64_step((unsigned long long*)&nonce[8]);
         _rdrand64_step((unsigned long long*)&nonce[16]);
         _rdrand64_step((unsigned long long*)&nonce[24]);
-        // Make sure the nonce is canonical: nonce[1] carries L (bits 0-3) and the mutation mode (bits 4-5).
+        // Make sure the nonce is canonical: nonce[1] carries L (bits 0-3) and 2 in bits 4-5.
         nonce[0] = 1;                                                                                   // AlgoType::Bpp9000
         const unsigned char L = (unsigned char)((nonce[1] % score_bpp9000::MAX_CHANGES_PER_STEP) + 1);  // L in [1, 10]
-        const unsigned char mode = score_bpp9000::BPP9000_MODE_WIRING;                                  // the only canonical mode
+        const unsigned char mode = score_bpp9000::BPP9000_MODE_WIRING;                                  // bits 4-5 must be 2
         nonce[1] = (unsigned char)(L | (mode << 4));
         nonce[2] = (unsigned char)(nonce[2] % (score_bpp9000::NUMBER_OF_MUTATIONS + 1));                // K: any byte value
         // The job's targets are the ones the node grades this anchor tick on.
@@ -1000,8 +998,6 @@ int main(int argc, char* argv[])
         generateRandom2Pool(epochContext.spectrumDigest, sharedPool.data());
         miner = std::make_unique<AntMinerT>();
         miner->setPool(sharedPool.data());
-        // Global control/output neurons, derived from the epoch digest alone (same for every identity).
-        miner->deriveControlOutput(epochContext.spectrumDigest);
         // Per-identity root: derived from this mining identity's public key (the pool carries the epoch's
         // spectrum digest), so this identity's tree starts from its own root.
         miner->deriveRootANN(computorPublicKey, rootAnn);
@@ -1015,7 +1011,7 @@ int main(int argc, char* argv[])
         }
         for (unsigned int t = 0; t < threadCount; t++)
         {
-            workers.emplace_back(mineWorker, sharedPool.data(), computorPublicKey, epochContext.spectrumDigest);
+            workers.emplace_back(mineWorker, sharedPool.data(), computorPublicKey);
         }
         printf("%u mining threads started.\n", threadCount);
     }
