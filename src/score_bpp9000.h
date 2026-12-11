@@ -309,7 +309,10 @@ struct Miner
     // Times out at maxNumberOfTicks.
     unsigned int score()
     {
-        memset(neuronOut, TRIT_UNKNOWN, sizeof(neuronOut));
+        for (unsigned long long n = 0; n < populationThreshold; ++n)
+        {
+            neuronOut[n] = TRIT_UNKNOWN;
+        }
 
         unsigned int failures = 0;
         unsigned long long counter = 0;
@@ -348,7 +351,10 @@ struct Miner
     {
         memset(collected, TRIT_UNKNOWN, count);
         expand(ann);
-        memset(neuronOut, TRIT_UNKNOWN, sizeof(neuronOut));
+        for (unsigned long long n = 0; n < populationThreshold; ++n)
+        {
+            neuronOut[n] = TRIT_UNKNOWN;
+        }
 
         unsigned long long counter = 0;
         unsigned long long ticks = 0;

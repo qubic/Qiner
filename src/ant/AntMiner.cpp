@@ -453,7 +453,7 @@ static bool fetchIdentityTree(ServerSocket& sock, const unsigned char* signingSu
     return true;
 }
 
-// The ANN is the full exchanged struct (wiring + start state + LUTs), byte-identical to the node's, so
+// The ANN is the full exchanged struct (wiring + LUTs), byte-identical to the node's, so
 // node bytes and local bytes compare and copy directly.
 static constexpr unsigned long long ANN_BYTES = sizeof(AntMinerT::ANN);
 

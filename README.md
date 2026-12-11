@@ -269,9 +269,8 @@ Where every part of the network comes from. `random2` never invents bytes - it r
 | Source | Derived from | When |
 |---|---|---|
 | `random2` pool | epoch spectrum digest | epoch start |
-| Root wiring + LUTs (standalone) | `K12(publicKey)` | per public key |
-| Root wiring + LUTs (ant root) | `K12(publicKey)` | per identity |
-| Mutation seeds | `K12(publicKey \|\| nonce[3..31])` (+ anchor for the ant path) | per nonce |
+| Root wiring + LUTs | `K12(publicKey)` | per identity |
+| Mutation seeds | `K12(publicKey \|\| nonce[3..31] \|\| anchor digest)` | per nonce |
 | Algorithm select | `nonce[0] == 1` -> bpp9000 | per nonce |
 | L (changes per step) | `nonce[1]` bits 0-3 | per nonce |
 | K (anti-attractor length) | `nonce[2]` | per nonce |
