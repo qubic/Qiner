@@ -19,10 +19,10 @@ static constexpr unsigned long long NUMBER_OF_OUTPUT_NEURONS = 1;
 // Population and advance gate must equal the node's (core public_settings.h). A test network built with
 // other values needs a miner built with the same -DQINER_BPP9000_POPULATION / -DQINER_BPP9000_ADVANCE_THRESHOLD.
 #ifndef QINER_BPP9000_POPULATION
-#define QINER_BPP9000_POPULATION 1024
+#define QINER_BPP9000_POPULATION 128
 #endif
 #ifndef QINER_BPP9000_ADVANCE_THRESHOLD
-#define QINER_BPP9000_ADVANCE_THRESHOLD 3504
+#define QINER_BPP9000_ADVANCE_THRESHOLD 4400
 #endif
 static constexpr unsigned long long POPULATION_THRESHOLD = QINER_BPP9000_POPULATION;
 static constexpr unsigned long long NUMBER_OF_NEIGHBORS = 2;
