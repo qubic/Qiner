@@ -564,9 +564,14 @@ struct Miner
         return best;
     }
 
-    // Standalone: root from the pubkey, walk with K = 0 (no explore).
+    // Standalone: root from the pubkey, walk with K = 0 (no explore). A non-canonical nonce rates worst.
     Rating computeScore(unsigned char* publicKey, unsigned char* nonce)
     {
+        if (!isCanonicalStandaloneNonce(nonce))
+        {
+            parentRating = Rating::worst();
+            return Rating::worst();
+        }
         const unsigned int L = changesPerStep(nonce);
 
         deriveRootMaterial(publicKey);
