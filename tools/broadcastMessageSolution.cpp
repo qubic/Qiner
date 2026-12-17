@@ -345,13 +345,10 @@ int main(int argc, char* argv[])
             _rdrand64_step((unsigned long long*)&nonce[8]);
             _rdrand64_step((unsigned long long*)&nonce[16]);
             _rdrand64_step((unsigned long long*)&nonce[24]);
-            // Canonical nonce: nonce[0]=algo, nonce[1]=L in [1,10] (bits 0-3) + mode in [1,3] (bits 4-5),
-            // nonce[2]=K=0; else core scores it INVALID once the canonical activation tick hits.
+            // Canonical nonce: nonce[0] = algo, nonce[1] = L in [1, 10] (bits 0-3) and 2 in bits 4-5, nonce[2] = K = 0.
             nonce[0] = (unsigned char)AlgoType::Bpp9000;
             const unsigned char L = (unsigned char)((nonce[1] % score_bpp9000::MAX_CHANGES_PER_STEP) + 1);
-            const unsigned char mode = (unsigned char)(((nonce[1] >> 4) % 3) + 1);
-            nonce[1] = (unsigned char)(L | (mode << 4));
-            // K: canonical 0
+            nonce[1] = (unsigned char)(L | (score_bpp9000::BPP9000_MODE_WIRING << 4));
             nonce[2] = 0;
 
             if (score >= 0)

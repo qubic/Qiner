@@ -61,13 +61,11 @@ using ProdMiner = score_bpp9000::Miner<
     Prod::solutionThreshold,
     Prod::shiftCap>;
 
-// nonce[1] carries L (bits 0-3, in [1, MAX_CHANGES_PER_STEP]) and the mutation mode (bits 4-5, in [1, 3]);
-// both come from one random byte so the goldens cover all three modes.
+// nonce[1] carries L (bits 0-3, in [1, MAX_CHANGES_PER_STEP]) from a random byte and 2 in bits 4-5.
 static unsigned char canonicalModeL(unsigned char rnd)
 {
     const unsigned char L = (unsigned char)((rnd % score_bpp9000::MAX_CHANGES_PER_STEP) + 1);
-    const unsigned char mode = (unsigned char)(((rnd >> 4) % 3) + 1);
-    return (unsigned char)(L | (mode << 4));
+    return (unsigned char)(L | (score_bpp9000::BPP9000_MODE_WIRING << 4));
 }
 
 static void toHex(const unsigned char* b, int n, char* out)
@@ -201,7 +199,7 @@ int main(int argc, char** argv)
                 unsigned char* anchor = &chains[(size_t)c].anchors[(size_t)d * 32];
                 bpp9000_synth::fillRandom(nonce, 32);
                 nonce[0] = 1;                                                                    // AlgoType::Bpp9000
-                nonce[1] = canonicalModeL(nonce[1]);                                             // L in [1, 10] + mode in [1, 3]
+                nonce[1] = canonicalModeL(nonce[1]);                                             // L in [1, 10] + 2 in bits 4-5
                 nonce[2] = (unsigned char)(nonce[2] % (score_bpp9000::NUMBER_OF_MUTATIONS + 1)); // K in [0, 100]
                 bpp9000_synth::fillRandom(anchor, 32);
             }
@@ -265,7 +263,7 @@ int main(int argc, char** argv)
                             unsigned char* anchor = &anchors[(size_t)d * 32];
                             bpp9000_synth::fillRandom(nonce, 32);
                             nonce[0] = 1;                                                                    // AlgoType::Bpp9000
-                            nonce[1] = canonicalModeL(nonce[1]);                                             // L in [1, 10] + mode in [1, 3]
+                            nonce[1] = canonicalModeL(nonce[1]);                                             // L in [1, 10] + 2 in bits 4-5
                             nonce[2] = (unsigned char)(nonce[2] % (score_bpp9000::NUMBER_OF_MUTATIONS + 1)); // K in [0, 100]
                             bpp9000_synth::fillRandom(anchor, 32);
                         }
@@ -365,7 +363,7 @@ int main(int argc, char** argv)
         bpp9000_synth::fillRandom(samples[i].pub, 32);
         bpp9000_synth::fillRandom(samples[i].non, 32);
         samples[i].non[0] = 1;                              // AlgoType::Bpp9000
-        samples[i].non[1] = canonicalModeL(samples[i].non[1]); // L in [1, 10] + mode in [1, 3]
+        samples[i].non[1] = canonicalModeL(samples[i].non[1]); // L in [1, 10] + 2 in bits 4-5
         samples[i].non[2] = 0;                              // standalone: K = 0
     }
 
