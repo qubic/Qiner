@@ -259,7 +259,7 @@ An autonomous recurrent ternary network. Given a task (a target output sequence)
 ## Key concepts
 - Every value is a **trit** in `{0, 1, 2}`, where `2 = UNKNOWN`.
 - The network has `P` neurons; every neuron computes and owns a `9`-entry **LUT** (`3^2`). There are no input neurons.
-- A neuron's next value is `LUT[t0 + 3*t1]`, indexed by its two neighbours' trits.
+- A neuron's next value is `LUT[t0 + 3*t1]`, indexed by its two neighbours' trits. A step updates the neurons in place in ascending index order, so a neuron reads the new values of the neurons below it and the previous values of the others.
 - Wiring is explicit per neuron (`neighborIndices[n*K + k]`, any neuron in `[0, P)`). Neuron 0 is the **output neuron**: each step on which it is not UNKNOWN is an emit, graded against the next target value; on a step on which it is UNKNOWN the network steps again.
 - The network runs continuously from every neuron at UNKNOWN (never reset). A solution is its wiring and LUTs; a mutation rewires one link, the LUTs keep their root values.
 
