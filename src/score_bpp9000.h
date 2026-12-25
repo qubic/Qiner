@@ -156,9 +156,9 @@ struct Miner
     // walk's own frames, before any mutation.
     Rating parentRating = { Rating::INVALID_ERROR, 0 };
 
-    // Score scratch buffers.
+    // Score scratch buffers. A tick updates the neurons in place in ascending index order, so neuron n
+    // reads this tick's values of the neurons below it and the previous tick's values of the others.
     unsigned char neuronOut[maxNumberOfNeurons];
-    unsigned char neuronPrev[maxNumberOfNeurons];
 
     // Per-identity root material (from the pubkey seed).
     RootMaterial rootMaterial;
@@ -324,11 +324,10 @@ struct Miner
                 return INFINITE_ERROR;
             }
 
-            memcpy(neuronPrev, neuronOut, sizeof(neuronPrev));
             for (unsigned long long n = 0; n < populationThreshold; ++n)
             {
-                const unsigned long long t0 = neuronPrev[neighborIndices[n * numberOfNeighbors + 0]];
-                const unsigned long long t1 = neuronPrev[neighborIndices[n * numberOfNeighbors + 1]];
+                const unsigned long long t0 = neuronOut[neighborIndices[n * numberOfNeighbors + 0]];
+                const unsigned long long t1 = neuronOut[neighborIndices[n * numberOfNeighbors + 1]];
                 neuronOut[n] = curLut[n * lutSize + (t0 + 3 * t1)];
             }
 
@@ -365,11 +364,10 @@ struct Miner
                 return;
             }
 
-            memcpy(neuronPrev, neuronOut, sizeof(neuronPrev));
             for (unsigned long long n = 0; n < populationThreshold; ++n)
             {
-                const unsigned long long t0 = neuronPrev[neighborIndices[n * numberOfNeighbors + 0]];
-                const unsigned long long t1 = neuronPrev[neighborIndices[n * numberOfNeighbors + 1]];
+                const unsigned long long t0 = neuronOut[neighborIndices[n * numberOfNeighbors + 0]];
+                const unsigned long long t1 = neuronOut[neighborIndices[n * numberOfNeighbors + 1]];
                 neuronOut[n] = curLut[n * lutSize + (t0 + 3 * t1)];
             }
 
