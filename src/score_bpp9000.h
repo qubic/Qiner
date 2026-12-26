@@ -73,7 +73,6 @@ struct Miner
     static constexpr unsigned char TRIT_UNKNOWN = 2;
     static constexpr unsigned int INFINITE_ERROR = 0xFFFFFFFFU;
     static constexpr unsigned int INVALID_SCORE_VALUE = 0xFFFFFFFFU;   // non-canonical ant nonce
-    static constexpr unsigned long long lutSize = 9;   // 3^numberOfNeighbors, base-3 index t0 + 3*t1
     // The graded neuron. A tick on which it is not UNKNOWN is an emit.
     static constexpr unsigned long long outputNeuron = 0;
 
@@ -96,29 +95,27 @@ struct Miner
     static_assert(solutionThreshold > advanceThreshold && solutionThreshold < windowWidth, "the frame-0 floor must admit some root and still reject the worst");
     static_assert(populationThreshold <= 65536, "ANN.neighbor is a 16-bit transfer index");
 
-    // Per-identity root material, drawn from the pubkey seed. Trits are one byte each (read as bytes); each
+    // Per-identity root material, drawn from the pubkey seed. Each
     // wiring link is one unsigned long long, read back at the same width random2 writes and reduced % population.
     struct RootMaterial
     {
-        unsigned char lut[maxNumberOfNeurons * lutSize];
         unsigned long long wire[numberOfLinks];
     };
     static_assert(sizeof(RootMaterial)
-            == maxNumberOfNeurons * lutSize + numberOfLinks * sizeof(unsigned long long),
+            == numberOfLinks * sizeof(unsigned long long),
         "RootMaterial must be padding-free");
     static constexpr unsigned long long mutationSeedCount = numberOfMutations * MAX_CHANGES_PER_STEP;
     // The draw is rounded up to a whole 64-byte block for random2; the walk reads only the first mutationSeedCount.
     static constexpr unsigned long long mutationSeedPaddedCount =
         ((mutationSeedCount * sizeof(unsigned long long) + 63) / 64) * 64 / sizeof(unsigned long long);
 
-    // The exchanged form: byte-identical to core's ANN. The wiring (uint16 per link) and the LUTs (one trit
-    // per byte). Every neuron starts at UNKNOWN, so there is no start state.
+    // The exchanged form: byte-identical to core's ANN. The wiring (uint16 per link).
+    // Every neuron starts at UNKNOWN, so there is no start state.
     struct ANN
     {
         unsigned short neighbor[numberOfLinks];
-        unsigned char lut[maxNumberOfNeurons * lutSize];
     };
-    static_assert(sizeof(ANN) == numberOfLinks * sizeof(unsigned short) + maxNumberOfNeurons * lutSize,
+    static_assert(sizeof(ANN) == numberOfLinks * sizeof(unsigned short),
         "ANN must be padding-free");
 
     // The random2 pool the scorer reads.
@@ -140,12 +137,9 @@ struct Miner
 
     // Working state the walk mutates and scores.
     uint32_t neighborIndices[numberOfLinks];
-    unsigned char curLut[maxNumberOfNeurons * lutSize];
 
     uint32_t prevNeighborIndices[numberOfLinks];
-    unsigned char prevLut[maxNumberOfNeurons * lutSize];
     uint32_t bestNeighborIndices[numberOfLinks];
-    unsigned char bestLut[maxNumberOfNeurons * lutSize];
 
     // Rolling-frame position: score() grades [shift, shift+windowWidth). Holds the committed shift
     // once the walk returns.
@@ -326,9 +320,9 @@ struct Miner
 
             for (unsigned long long n = 0; n < populationThreshold; ++n)
             {
-                const unsigned long long t0 = neuronOut[neighborIndices[n * numberOfNeighbors + 0]];
-                const unsigned long long t1 = neuronOut[neighborIndices[n * numberOfNeighbors + 1]];
-                neuronOut[n] = curLut[n * lutSize + (t0 + 3 * t1)];
+                const unsigned int a = neuronOut[neighborIndices[n * numberOfNeighbors + 0]];
+                const unsigned int b = neuronOut[neighborIndices[n * numberOfNeighbors + 1]];
+                neuronOut[n] = (unsigned char)((0b000100100000100100100100U >> ((a << 1U) | (b << 3U))) & 3U); // Same as "(a + b) % 3"
             }
 
             if (neuronOut[outputNeuron] != TRIT_UNKNOWN)
@@ -366,9 +360,9 @@ struct Miner
 
             for (unsigned long long n = 0; n < populationThreshold; ++n)
             {
-                const unsigned long long t0 = neuronOut[neighborIndices[n * numberOfNeighbors + 0]];
-                const unsigned long long t1 = neuronOut[neighborIndices[n * numberOfNeighbors + 1]];
-                neuronOut[n] = curLut[n * lutSize + (t0 + 3 * t1)];
+                const unsigned int a = neuronOut[neighborIndices[n * numberOfNeighbors + 0]];
+                const unsigned int b = neuronOut[neighborIndices[n * numberOfNeighbors + 1]];
+                neuronOut[n] = (unsigned char)((0b000100100000100100100100U >> ((a << 1U) | (b << 3U))) & 3U); // Same as "(a + b) % 3"
             }
 
             if (neuronOut[outputNeuron] != TRIT_UNKNOWN)
@@ -395,7 +389,7 @@ struct Miner
         neighborIndices[flatSlot] = target;
     }
 
-    // Fill the root material (LUTs, wiring) from the pubkey seed in one draw.
+    // Fill the root material (wiring) from the pubkey seed in one draw.
     void deriveRootMaterial(const unsigned char* seed)
     {
         unsigned char rootHash[32];
@@ -424,13 +418,9 @@ struct Miner
         random2(searchHash, pRandom2Pool, (unsigned char*)&mutationSeed, sizeof(mutationSeed));
     }
 
-    // Load the root material into the working state (LUTs, wiring), absolute by neuron index.
+    // Load the root material into the working state (wiring), absolute by neuron index.
     void applyRootMaterial()
     {
-        for (unsigned long long i = 0; i < maxNumberOfNeurons * lutSize; ++i)
-        {
-            curLut[i] = (unsigned char)(rootMaterial.lut[i] % 3);
-        }
         for (unsigned long long i = 0; i < numberOfLinks; ++i)
         {
             neighborIndices[i] = (uint32_t)(rootMaterial.wire[i] % populationThreshold);
@@ -443,7 +433,6 @@ struct Miner
         {
             out.neighbor[i] = (unsigned short)neighborIndices[i];
         }
-        memcpy(out.lut, curLut, sizeof(out.lut));
     }
 
     void expand(const ANN& src)
@@ -452,7 +441,6 @@ struct Miner
         {
             neighborIndices[i] = src.neighbor[i];
         }
-        memcpy(curLut, src.lut, sizeof(curLut));
     }
 
     void getBestANN(ANN& out) const
@@ -461,25 +449,21 @@ struct Miner
         {
             out.neighbor[i] = (unsigned short)bestNeighborIndices[i];
         }
-        memcpy(out.lut, bestLut, sizeof(out.lut));
     }
 
     void snapshotPrev()
     {
         memcpy(prevNeighborIndices, neighborIndices, sizeof(prevNeighborIndices));
-        memcpy(prevLut, curLut, sizeof(prevLut));
     }
 
     void rollbackPrev()
     {
         memcpy(neighborIndices, prevNeighborIndices, sizeof(neighborIndices));
-        memcpy(curLut, prevLut, sizeof(curLut));
     }
 
     void snapshotBest()
     {
         memcpy(bestNeighborIndices, neighborIndices, sizeof(bestNeighborIndices));
-        memcpy(bestLut, curLut, sizeof(bestLut));
     }
 
     // Scores the frame at the current shift and advances while the network masters it. Stops when it
