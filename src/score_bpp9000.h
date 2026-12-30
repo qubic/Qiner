@@ -26,7 +26,7 @@ static constexpr unsigned long long NUMBER_OF_OUTPUT_NEURONS = 1;
 #endif
 static constexpr unsigned long long POPULATION_THRESHOLD = QINER_BPP9000_POPULATION;
 static constexpr unsigned long long NUMBER_OF_NEIGHBORS = 2;
-static constexpr unsigned long long NUMBER_OF_MUTATIONS = 1000;
+static constexpr unsigned long long NUMBER_OF_MUTATIONS = 50000;
 static constexpr unsigned long long MAX_NUMBER_OF_TICKS = 100000;
 
 static constexpr unsigned int MAX_CHANGES_PER_STEP = 10;
@@ -42,7 +42,7 @@ static constexpr unsigned int ADVANCE_THRESHOLD = QINER_BPP9000_ADVANCE_THRESHOL
 
 // Frame-0 floor. The score is an error inside ONE frame, so it lands in [0, WINDOW_WIDTH].
 // The node sends the epoch's value in its epoch context; this is the mainnet default.
-static constexpr unsigned int SOLUTION_THRESHOLD = (ADVANCE_THRESHOLD < 4350) ? 4350 : (ADVANCE_THRESHOLD + 1);
+static constexpr unsigned int SOLUTION_THRESHOLD = (ADVANCE_THRESHOLD < 4110) ? 4110 : (ADVANCE_THRESHOLD + 1);
 
 // Rewiring is the only mutation. nonce[1] bits 4-5 must be 2.
 static constexpr unsigned char BPP9000_MODE_WIRING = 2;
